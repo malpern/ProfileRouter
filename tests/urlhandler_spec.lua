@@ -98,10 +98,11 @@ describe("urlhandler", function()
     end)
 
     describe("unregister", function()
-        it("clears httpCallback", function()
-            hs.urlevent.httpCallback = function() end
+        it("preserves a callback it did not register", function()
+            local other = function() end
+            hs.urlevent.httpCallback = other
             urlhandler.unregister()
-            assert.is_nil(hs.urlevent.httpCallback)
+            assert.equals(other, hs.urlevent.httpCallback)
         end)
     end)
 end)

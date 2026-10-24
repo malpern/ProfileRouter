@@ -68,13 +68,13 @@ describe("mover", function()
             assert.equals(2, mover.getWindowIndex(app, windows[2]))
         end)
 
-        it("returns 1 when window not found", function()
+        it("returns nil when window not found", function()
             local windows = {
                 { id = function() return 1 end },
             }
             local app = { allWindows = function() return windows end }
             local unknown = { id = function() return 99 end }
-            assert.equals(1, mover.getWindowIndex(app, unknown))
+            assert.is_nil(mover.getWindowIndex(app, unknown))
         end)
     end)
 end)

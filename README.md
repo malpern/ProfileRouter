@@ -67,7 +67,12 @@ Reload your Hammerspoon config. That's it.
 
 ## How it works
 
-**Profile detection:** Each profile's route file name maps to a window title pattern. A file named `work.txt` creates a profile called "Work" that matches browser windows with "Work:" in the title. The last profile alphabetically becomes the default (matched when no title pattern matches).
+**Profile detection:** Dia reports its active profile directly, and its window UUID
+keeps routing attached to the correct window. Route filenames must match profile
+names (`smirk.txt` → `Smirk`). Chrome uses window title patterns. The last route
+alphabetically is the fallback for unmatched external URLs unless an explicit
+configuration sets `isDefault`. Explicit configuration is never rewritten from
+whichever windows happen to be open.
 
 **Route files:** One domain per line. Lines starting with `#` are comments. Use `path:` for path-based matching:
 
@@ -89,11 +94,13 @@ path:github.com/your-org
 
 ### Dia
 
-For YouTube video position preservation, launch Dia with the JavaScript flag:
+Dia uses its native profile commands to move the existing tab and switch profiles
+in the current window. External links also open in the target profile of the
+front window. No second profile window is required. This requires a Dia version
+whose scripting dictionary includes tab `move` and profile `focus` commands.
 
-```
-/Applications/Dia.app/Contents/MacOS/Dia --enable-applescript-javascript
-```
+Dia's JavaScript bridge is disabled because of a known crash; the router does
+not launch Dia with `--enable-applescript-javascript`.
 
 ### Google Chrome
 
@@ -148,3 +155,16 @@ spoon.ProfileRouter:bindHotkeys({ cycleTab = {{"ctrl"}, "s"} })
 ## License
 
 MIT
+
+## Reliability and tests
+
+Routing failures leave the source tab intact and do not start a cooldown. Dia
+moves tabs natively; Chrome opens the destination successfully before closing the
+source. Pending routing and browser-launch checks are cancelled on stop. Repeated
+`start()` calls and hotkey bindings do not duplicate watchers or shortcuts.
+External links wait asynchronously for a browser window, and report a failure
+rather than opening in the wrong profile.
+
+Run the test suite with `busted` (Lua 5.1/LuaJIT, including LuaFileSystem).
+The standalone Dia move regression can also run with
+`luajit tests/dia_routing_regression.lua`.

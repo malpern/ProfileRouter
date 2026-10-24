@@ -4,10 +4,15 @@ local ICONS = { "💼", "🏠", "🎓", "🔬", "🎯", "🌍", "🎨", "🔧" }
 
 function profiles.discover(routesDir)
     local list = {}
-    local pipe = io.popen('ls "' .. routesDir .. '"*.txt 2>/dev/null')
-    if not pipe then return list end
-    for path in pipe:lines() do
-        local filename = path:match("([^/]+)$")
+    local filenames = {}
+    if not hs.fs.attributes(routesDir, "mode") then return list end
+    for filename in hs.fs.dir(routesDir) do
+        if filename:match("%.txt$") and hs.fs.attributes(routesDir .. "/" .. filename, "mode") == "file" then
+            filenames[#filenames + 1] = filename
+        end
+    end
+    table.sort(filenames)
+    for _, filename in ipairs(filenames) do
         local basename = filename:gsub("%.txt$", "")
         local name = basename:sub(1, 1):upper() .. basename:sub(2)
         list[#list + 1] = {
@@ -100,7 +105,7 @@ end
 
 function profiles.loadRules(routesDir, filename)
     local rules = { domains = {}, paths = {} }
-    local f = io.open(routesDir .. filename, "r")
+    local f = io.open(routesDir .. "/" .. filename, "r")
     if not f then return rules end
     for raw in f:lines() do
         local line = raw:match("^%s*(.-)%s*$")
@@ -124,7 +129,11 @@ function profiles.loadAllRules(profileList, routesDir)
 end
 
 local function extractHost(url)
-    return url:match("^https?://([^/:]+)")
+    if type(url) ~= "string" then return nil end
+    local authority = url:lower():match("^https?://([^/?#]+)")
+    if not authority then return nil end
+    authority = authority:gsub("^.*@", "")
+    return authority:match("^([^:]+)")
 end
 
 local function extractHostAndPath(url)
@@ -145,7 +154,9 @@ local function matchesRules(url, rules)
 
     local hostAndPath = extractHostAndPath(url)
     for _, pathPattern in ipairs(rules.paths) do
-        if hostAndPath:sub(1, #pathPattern) == pathPattern then
+        local nextChar = hostAndPath:sub(#pathPattern + 1, #pathPattern + 1)
+        if hostAndPath:sub(1, #pathPattern) == pathPattern and
+            (nextChar == "" or nextChar == "/" or pathPattern:sub(-1) == "/") then
             return true
         end
     end
@@ -167,10 +178,17 @@ function profiles.matchURL(url, profileList)
     return nil
 end
 
-function profiles.detectCurrent(windowTitle, profileList)
+function profiles.detectCurrent(windowTitle, profileList, nativeName)
+    if nativeName then
+        for _, p in ipairs(profileList) do
+            if p.name == nativeName then return p end
+        end
+        return nil
+    end
     if not windowTitle then return nil end
     for _, p in ipairs(profileList) do
-        if p.titlePattern and windowTitle:find(p.titlePattern, 1, true) then
+        if windowTitle:sub(1, #p.name + 1) == p.name .. ":" or
+            (p.titlePattern and windowTitle:find(p.titlePattern, 1, true)) then
             return p
         end
     end

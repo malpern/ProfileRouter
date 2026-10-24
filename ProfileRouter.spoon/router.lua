@@ -37,6 +37,8 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
     local flog = opts.flog or function() end
     local youtubeMod = opts.youtube
 
+    local pending = {}
+    local stopped = false
     local filter = hs.window.filter.new(false):setAppFilter(b.name)
     filter:subscribe(hs.window.filter.windowTitleChanged, function(win)
         if not win then return end
@@ -44,11 +46,16 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
         local app = win:application()
         if not app or app:bundleID() ~= b.bundleID then return end
 
-        hs.timer.doAfter(0.5, function()
+        local id = win:id()
+        if pending[id] then pending[id]:stop() end
+        pending[id] = hs.timer.doAfter(0.5, function()
+            pending[id] = nil
+            if stopped then return end
             local fw = hs.window.focusedWindow()
             if not fw or fw:id() ~= win:id() then return end
 
-            local winIndex = moverMod.getWindowIndex(app, win)
+            local winIndex = moverMod.getWindowIndex(app, win, b, browserMod)
+            if not winIndex then return end
             local url = browserMod.getURL(b, winIndex)
             if not url then return end
 
@@ -60,7 +67,12 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
                 return
             end
 
-            local currentProfile = profilesMod.detectCurrent(win:title(), profileList)
+            local nativeName
+            if b.bundleID == "company.thebrowser.dia" then
+                nativeName = browserMod.getProfileName(b, winIndex)
+                if not nativeName then return end
+            end
+            local currentProfile = profilesMod.detectCurrent(win:title(), profileList, nativeName)
             if currentProfile and currentProfile.name == targetProfile.name then
                 flog("Already in correct profile (" .. currentProfile.name .. ")")
                 return
@@ -72,7 +84,6 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
             end
 
             flog("=== Auto-routing to " .. targetProfile.name .. " ===")
-            router.markRouted(url)
 
             local movedURL = moverMod.moveTab(browserMod, b, app, profileList, targetProfile, {
                 flog = flog,
@@ -80,6 +91,7 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
             })
 
             if movedURL then
+                router.markRouted(movedURL)
                 hs.notify.new(nil, {
                     title = (targetProfile.icon or "") .. "  Routed to " .. targetProfile.name,
                     informativeText = movedURL,
@@ -89,7 +101,12 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
         end)
     end)
 
-    return filter
+    return { stop = function()
+        stopped = true
+        filter:unsubscribeAll()
+        for _, timer in pairs(pending) do timer:stop() end
+        pending = {}
+    end }
 end
 
 return router

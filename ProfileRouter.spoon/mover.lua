@@ -23,13 +23,16 @@ function mover.findProfileWindow(app, profile, profileList)
     return nil
 end
 
-function mover.getWindowIndex(app, targetWin)
+function mover.getWindowIndex(app, targetWin, b, browserMod)
+    if b and b.bundleID == "company.thebrowser.dia" then
+        return browserMod.getWindowIndex(b, targetWin)
+    end
     for i, w in ipairs(app:allWindows()) do
         if w:id() == targetWin:id() then
             return i
         end
     end
-    return 1
+    return nil
 end
 
 function mover.moveTab(browserMod, b, app, profileList, targetProfile, opts)
@@ -42,7 +45,11 @@ function mover.moveTab(browserMod, b, app, profileList, targetProfile, opts)
         flog("WARN: No focused window")
         return nil
     end
-    local sourceIndex = mover.getWindowIndex(app, sourceWin)
+    local sourceIndex = mover.getWindowIndex(app, sourceWin, b, browserMod)
+    if not sourceIndex then
+        flog("WARN: Source window is no longer available")
+        return nil
+    end
 
     local url = browserMod.getURL(b, sourceIndex)
     if not url then
@@ -56,6 +63,22 @@ function mover.moveTab(browserMod, b, app, profileList, targetProfile, opts)
     end
     flog("URL: " .. url)
 
+    if b.bundleID == "company.thebrowser.dia" then
+        flog("Moving tab to " .. targetProfile.name .. " in the same Dia window")
+        if browserMod.moveToProfile(b, sourceIndex, targetProfile.name) then
+            sourceWin:focus()
+            app:activate()
+            return url
+        end
+        flog("WARN: Dia profile move failed; leaving tab in place")
+        hs.notify.new(nil, {
+            title = "Tab Move Failed",
+            informativeText = "Could not move tab to " .. targetProfile.name,
+            withdrawAfter = 3,
+        }):send()
+        return nil
+    end
+
     local wasPlaying = false
     if youtubeMod and youtubeMod.isVideo(url) then
         flog("YouTube video detected")
@@ -66,9 +89,6 @@ function mover.moveTab(browserMod, b, app, profileList, targetProfile, opts)
             url = youtubeMod.appendTimestamp(url, seconds)
         end
     end
-
-    flog("Closing active tab")
-    browserMod.closeActiveTab(b, sourceIndex)
 
     local targetWin = mover.findProfileWindow(app, targetProfile, profileList)
     if not targetWin then
@@ -82,15 +102,25 @@ function mover.moveTab(browserMod, b, app, profileList, targetProfile, opts)
     end
 
     local targetIndex = mover.getWindowIndex(app, targetWin)
+    if not targetIndex then return nil end
     flog("Opening in " .. targetProfile.name .. " (window " .. targetIndex .. ")")
-    browserMod.openTab(b, targetIndex, url)
+    local opened = browserMod.openTab(b, targetIndex, url)
+    if not opened then
+        flog("WARN: Could not open destination tab; source left intact")
+        return nil
+    end
+    -- Creating the destination can change window order. Resolve source again.
+    sourceIndex = mover.getWindowIndex(app, sourceWin, b, browserMod)
+    if sourceIndex then browserMod.closeActiveTab(b, sourceIndex) end
 
     targetWin:focus()
     app:activate()
 
     if wasPlaying and youtubeMod then
         flog("Resuming playback")
-        youtubeMod.autoPlay(browserMod, b, targetIndex)
+        youtubeMod.autoPlay(browserMod, b, function()
+            return mover.getWindowIndex(app, targetWin, b, browserMod)
+        end, nil, url)
     end
 
     return url

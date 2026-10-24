@@ -94,7 +94,21 @@ end
 --- Returns:
 ---  * The ProfileRouter object
 function obj:start()
+    if self._started then return self end
+    self._generation = (self._generation or 0) + 1
+    local generation = self._generation
     self._browser = self.browser or browserMod.detect()
+    if self.browser then
+        local config = {}
+        for _, known in ipairs(browserMod.KNOWN) do
+            if known.bundleID == self.browser.bundleID then
+                for key, value in pairs(known) do config[key] = value end
+                break
+            end
+        end
+        for key, value in pairs(self.browser) do config[key] = value end
+        self._browser = config
+    end
     if not self._browser then
         flog("WARN: No supported browser detected, using Dia as default")
         self._browser = browserMod.KNOWN[1]
@@ -112,7 +126,9 @@ function obj:start()
         return self
     end
 
-    profilesMod.detectDefaultFromWindows(self._profiles, self._browser.bundleID)
+    if not self.profiles and self._browser.bundleID ~= "company.thebrowser.dia" then
+        profilesMod.detectDefaultFromWindows(self._profiles, self._browser.bundleID)
+    end
     profilesMod.loadAllRules(self._profiles, self.routesDir)
     local profileNames = {}
     for _, p in ipairs(self._profiles) do
@@ -151,7 +167,9 @@ function obj:start()
     self._watchers.appWatcher = hs.application.watcher.new(function(name, event, app)
         if not app or app:bundleID() ~= self._browser.bundleID then return end
         if event ~= hs.application.watcher.launched then return end
-        hs.timer.doAfter(8, function()
+        if self._timers.jsCheck then self._timers.jsCheck:stop() end
+        self._timers.jsCheck = hs.timer.doAfter(8, function()
+            if self._generation ~= generation then return end
             if not browserMod.checkJSSupport(self._browser) then
                 flog("WARN: Browser launched without JS support")
                 hs.notify.new(nil, {
@@ -164,6 +182,7 @@ function obj:start()
     end)
     self._watchers.appWatcher:start()
 
+    self._started = true
     flog("=== ProfileRouter started ===")
     return self
 end
@@ -178,6 +197,7 @@ end
 --- Returns:
 ---  * The ProfileRouter object
 function obj:stop()
+    self._generation = (self._generation or 0) + 1
     for k, w in pairs(self._watchers) do
         if type(w.stop) == "function" then w:stop()
         elseif type(w.unsubscribeAll) == "function" then w:unsubscribeAll()
@@ -193,6 +213,7 @@ function obj:stop()
         self._hotkeys[k] = nil
     end
     urlhandlerMod.unregister()
+    self._started = false
     flog("=== ProfileRouter stopped ===")
     return self
 end
@@ -211,12 +232,14 @@ end
 function obj:bindHotkeys(mapping)
     if mapping.cycleTab then
         local mods, key = mapping.cycleTab[1], mapping.cycleTab[2]
+        if self._hotkeys.cycleTab then self._hotkeys.cycleTab:delete() end
         self._hotkeys.cycleTab = hs.hotkey.bind(mods, key, function()
             self:cycleTab()
         end)
     end
     if mapping.cycleProfile then
         local mods, key = mapping.cycleProfile[1], mapping.cycleProfile[2]
+        if self._hotkeys.cycleProfile then self._hotkeys.cycleProfile:delete() end
         self._hotkeys.cycleProfile = hs.hotkey.bind(mods, key, function()
             self:cycleProfile()
         end)
@@ -249,7 +272,12 @@ function obj:cycleTab()
     local win = hs.window.focusedWindow()
     if not win then return end
 
-    local currentProfile = profilesMod.detectCurrent(win:title(), self._profiles)
+    local nativeName
+    if b.bundleID == "company.thebrowser.dia" then
+        nativeName = browserMod.getProfileName(b, moverMod.getWindowIndex(app, win, b, browserMod))
+        if not nativeName then return end
+    end
+    local currentProfile = profilesMod.detectCurrent(win:title(), self._profiles, nativeName)
     if not currentProfile then return end
 
     local targetProfile = profilesMod.findNext(currentProfile.name, self._profiles)
@@ -288,7 +316,7 @@ end
 
 --- ProfileRouter:cycleProfile()
 --- Method
---- Bring the next profile's browser window to the front without moving any tabs.
+--- Switch Dia's current window to the next profile, or focus Chrome's next profile window.
 --- With 2 profiles this toggles; with 3+ it advances and wraps.
 ---
 --- Parameters:
@@ -309,8 +337,14 @@ function obj:cycleProfile()
 
     local frontWin = hs.window.focusedWindow()
     local currentProfile
-    if frontWin and app:bundleID() == (hs.application.frontmostApplication():bundleID()) then
-        currentProfile = profilesMod.detectCurrent(frontWin:title(), self._profiles)
+    local frontApp = hs.application.frontmostApplication()
+    if frontWin and frontApp and app:bundleID() == frontApp:bundleID() then
+        local nativeName
+        if b.bundleID == "company.thebrowser.dia" then
+            nativeName = browserMod.getProfileName(b, moverMod.getWindowIndex(app, frontWin, b, browserMod))
+            if not nativeName then return end
+        end
+        currentProfile = profilesMod.detectCurrent(frontWin:title(), self._profiles, nativeName)
     end
     if not currentProfile then
         currentProfile = self._profiles[#self._profiles]
@@ -318,6 +352,15 @@ function obj:cycleProfile()
 
     local targetProfile = profilesMod.findNext(currentProfile.name, self._profiles)
     flog("CycleProfile: " .. currentProfile.name .. " -> " .. targetProfile.name)
+
+    if b.bundleID == "company.thebrowser.dia" then
+        if browserMod.focusProfile(b, 1, targetProfile.name) then
+            app:activate()
+        else
+            flog("WARN: Could not focus Dia profile " .. targetProfile.name)
+        end
+        return
+    end
 
     local targetWin = moverMod.findProfileWindow(app, targetProfile, self._profiles)
     if not targetWin then

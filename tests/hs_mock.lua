@@ -1,4 +1,6 @@
 local hs = {}
+local lfs = require("lfs")
+hs.fs = { dir = lfs.dir, attributes = lfs.attributes }
 
 hs.spoons = { scriptPath = function() return "" end }
 

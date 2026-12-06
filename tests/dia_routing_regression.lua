@@ -33,10 +33,20 @@ assert(notifications == 2)
 hs.osascript.applescript = function(script)
     assert(script:find('set previousTabIDs to id of every tab', 1, true))
     assert(script:find('id of candidate is not in previousTabIDs', 1, true))
+    assert(script:find('first tab of targetProfile whose id is movedTabID', 1, true))
+    assert(script:find('if id of active tab of sourceWindow is movedTabID then return true', 1, true))
     assert(not script:find('close', 1, true))
     return true, true
 end
 assert(browser.moveToProfile(b, 1, 'Personal'))
+hs.osascript.applescript = function(script)
+    assert(script:find('if id of active tab of targetWindow is newTabID then return true', 1, true))
+    return true, true
+end
+assert(browser.openInProfile(b, 'Personal', 'https://example.com/'))
+hs.osascript.applescript = function() return true, false end
+assert(not browser.moveToProfile(b, 1, 'Personal'))
+assert(not browser.openInProfile(b, 'Personal', 'https://example.com/'))
 hs.osascript.applescript = function() return false, nil end
 assert(not browser.moveToProfile(b, 1, 'Missing'))
 print('Dia routing regression checks passed')

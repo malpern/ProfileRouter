@@ -114,8 +114,15 @@ function browser.moveToProfile(b, windowIndex, profileName)
             repeat 20 times
                 repeat with candidate in tabs of targetProfile
                     if id of candidate is not in previousTabIDs then
-                        focus candidate
-                        return true
+                        -- Resolve by UUID: the loop variable is a live collection
+                        -- reference, and Dia may still be finishing its profile switch.
+                        set movedTabID to id of candidate
+                        repeat 20 times
+                            focus (first tab of targetProfile whose id is movedTabID)
+                            delay 0.05
+                            if id of active tab of sourceWindow is movedTabID then return true
+                        end repeat
+                        return false
                     end if
                 end repeat
                 delay 0.05
@@ -133,8 +140,13 @@ function browser.openInProfile(b, profileName, url)
             set targetProfile to first profile of targetWindow whose name is "%s"
             focus targetProfile
             set newTab to make new tab at end of tabs of targetWindow with properties {URL:"%s"}
-            focus newTab
-            return true
+            set newTabID to id of newTab
+            repeat 20 times
+                focus (first tab of targetProfile whose id is newTabID)
+                delay 0.05
+                if id of active tab of targetWindow is newTabID then return true
+            end repeat
+            return false
         end tell
     ]], escape(profileName), escape(url)))
     return ok and result == true

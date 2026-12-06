@@ -176,7 +176,7 @@ function obj:start()
         profilesMod.loadAllRules(self._profiles, self.routesDir)
         local total = 0
         for _, p in ipairs(self._profiles) do
-            total = total + #p.rules.domains + #p.rules.paths
+            total = total + #p.rules.domains + #p.rules.paths + #(p.rules.accounts or {})
         end
         flog("Routes reloaded: " .. total .. " rules")
         hs.notify.new(nil, {

@@ -104,7 +104,7 @@ function profiles.detectDefaultFromWindows(profileList, bundleID)
 end
 
 function profiles.loadRules(routesDir, filename)
-    local rules = { domains = {}, paths = {} }
+    local rules = { domains = {}, paths = {}, accounts = {} }
     local f = io.open(routesDir .. "/" .. filename, "r")
     if not f then return rules end
     for raw in f:lines() do
@@ -112,6 +112,9 @@ function profiles.loadRules(routesDir, filename)
         if line ~= "" and line:sub(1, 1) ~= "#" then
             if line:sub(1, 5) == "path:" then
                 rules.paths[#rules.paths + 1] = line:sub(6):lower()
+            elseif line:sub(1, 8) == "account:" then
+                local account = line:sub(9):match("^%s*(.-)%s*$"):lower()
+                if account ~= "" then rules.accounts[#rules.accounts + 1] = account end
             else
                 local domain = line:lower():gsub("^https?://", ""):gsub("/.*$", "")
                 rules.domains[#rules.domains + 1] = domain
@@ -138,6 +141,42 @@ end
 
 local function extractHostAndPath(url)
     return url:lower():gsub("^https?://", ""):gsub("[?#].*$", "")
+end
+
+local function urlDecode(s)
+    return (s:gsub("+", " "):gsub("%%(%x%x)", function(h)
+        return string.char(tonumber(h, 16))
+    end))
+end
+
+-- The Google account a URL names explicitly, as an email address: the
+-- `authuser=` query parameter or a `/u/<email>/` path segment. Account
+-- numbers (`/u/0/`, `authuser=1`) are ignored: each Dia profile has its
+-- own sign-ins, so the same number means a different account in each.
+function profiles.extractGoogleAccount(url)
+    local host = extractHost(url)
+    if not host or not (host == "google.com" or host:sub(-11) == ".google.com") then
+        return nil
+    end
+    local query = url:match("^[^?#]*%?([^#]*)") or ""
+    for key, value in query:gmatch("([^&=]+)=([^&]*)") do
+        if urlDecode(key):lower() == "authuser" then
+            local account = urlDecode(value):lower()
+            if account:find("@", 1, true) then return account end
+        end
+    end
+    local path = url:match("^https?://[^/?#]+(/[^?#]*)") or ""
+    for segment in path:gmatch("/u/([^/]+)") do
+        local account = urlDecode(segment):lower()
+        if account:find("@", 1, true) then return account end
+    end
+    return nil
+end
+
+local function accountMatches(account, pattern)
+    if pattern:find("@", 1, true) then return account == pattern end
+    local domain = account:match("@(.+)$")
+    return domain == pattern or (domain ~= nil and domain:sub(-#pattern - 1) == "." .. pattern)
 end
 
 local function domainMatches(host, pattern)
@@ -170,6 +209,15 @@ local function matchesRules(url, rules)
 end
 
 function profiles.matchURL(url, profileList)
+    -- An account named in the URL outranks every domain and path rule.
+    local account = profiles.extractGoogleAccount(url)
+    if account then
+        for _, p in ipairs(profileList) do
+            for _, pattern in ipairs((p.rules and p.rules.accounts) or {}) do
+                if accountMatches(account, pattern) then return p end
+            end
+        end
+    end
     for _, p in ipairs(profileList) do
         if matchesRules(url, p.rules) then
             return p

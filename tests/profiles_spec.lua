@@ -91,6 +91,73 @@ describe("profiles", function()
         end)
     end)
 
+    -- ── Google account rules ──
+
+    describe("Google account rules", function()
+        local profileList
+
+        before_each(function()
+            profileList = helper.makeProfiles(
+                { name = "Work", titlePattern = "Work:", rules = {
+                    domains = {}, paths = {}, accounts = { "example-work.com" },
+                }},
+                { name = "Personal", isDefault = true, rules = {
+                    domains = { "docs.google.com" }, paths = {},
+                    accounts = { "me@gmail.com" },
+                }}
+            )
+        end)
+
+        it("routes by an email in authuser", function()
+            local p = profiles.matchURL(
+                "https://calendar.google.com/calendar/r?authuser=Someone%40Example-Work.com", profileList)
+            assert.equals("Work", p.name)
+        end)
+
+        it("routes by an email in a /u/ path segment", function()
+            local p = profiles.matchURL("https://mail.google.com/mail/u/me@gmail.com/#inbox", profileList)
+            assert.equals("Personal", p.name)
+        end)
+
+        it("matches subdomains of an account domain", function()
+            local p = profiles.matchURL(
+                "https://meet.google.com/abc-defg-hij?authuser=a@eng.example-work.com", profileList)
+            assert.equals("Work", p.name)
+        end)
+
+        it("an account rule outranks a domain rule in an earlier match", function()
+            local p = profiles.matchURL(
+                "https://docs.google.com/document/d/x/edit?authuser=a@example-work.com", profileList)
+            assert.equals("Work", p.name)
+        end)
+
+        it("ignores account numbers", function()
+            assert.is_nil(profiles.matchURL("https://mail.google.com/mail/u/0/#inbox", profileList))
+            assert.is_nil(profiles.matchURL("https://calendar.google.com/calendar/r?authuser=1", profileList))
+        end)
+
+        it("falls back to ordinary rules when no account rule matches", function()
+            local p = profiles.matchURL(
+                "https://docs.google.com/document/d/x?authuser=stranger@other.org", profileList)
+            assert.equals("Personal", p.name)
+        end)
+
+        it("does not read accounts from non-Google hosts", function()
+            assert.is_nil(profiles.extractGoogleAccount("https://evil.com/?authuser=a@example-work.com"))
+            assert.is_nil(profiles.extractGoogleAccount("https://notgoogle.com/u/a@example-work.com/"))
+        end)
+
+        it("does not match a lookalike account domain", function()
+            assert.is_nil(profiles.matchURL(
+                "https://mail.google.com/mail/?authuser=a@badexample-work.com", profileList))
+        end)
+
+        it("does not let an email in the fragment count", function()
+            assert.is_nil(profiles.extractGoogleAccount(
+                "https://mail.google.com/mail/u/0/#search/authuser=a@example-work.com"))
+        end)
+    end)
+
     -- ── detectCurrent ──
 
     describe("detectCurrent", function()
@@ -218,6 +285,13 @@ describe("profiles", function()
             helper.writeFile(tmpDir, "work.txt", "https://slack.com/foo\n")
             local rules = profiles.loadRules(tmpDir, "work.txt")
             assert.equals("slack.com", rules.domains[1])
+        end)
+
+        it("parses account rules", function()
+            helper.writeFile(tmpDir, "work.txt", "account:Example-Work.com\naccount: me@gmail.com\n")
+            local rules = profiles.loadRules(tmpDir, "work.txt")
+            assert.same({ "example-work.com", "me@gmail.com" }, rules.accounts)
+            assert.equals(0, #rules.domains)
         end)
 
         it("returns empty rules for missing file", function()

@@ -82,7 +82,19 @@ slack.com
 
 # Path rule — matches URLs starting with this path
 path:github.com/your-org
+
+# Google account rule — matches Google links that name an account by email
+account:your-company.com
+account:you@gmail.com
 ```
+
+**Google accounts:** Google links can name the account they belong to, as
+`?authuser=you@your-company.com` or `/u/you@your-company.com/`. An `account:` rule
+matches that email (a domain covers every address at it and its subdomains) and
+outranks domain and path rules. Account numbers such as `/u/0/` or `authuser=1`
+are ignored: each Dia profile has its own Google sign-ins, so the same number is a
+different account in each profile. Links without an email are routed by the other
+rules, if any.
 
 **Ctrl+S:** Cycles through profiles in order. With 2 profiles it toggles. With 3+ it advances to the next and wraps around.
 

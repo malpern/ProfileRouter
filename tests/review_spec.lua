@@ -95,6 +95,63 @@ describe('routing reliability', function()
         deferred() -- A stale callback must not restart work.
     end)
 
+    local function runWatcher(url, title, current, cooledDown)
+        local router = helper.loadModule('router')
+        router._cooldowns = {}
+        if cooledDown then router.markRouted(url) end
+        local event, deferred, movedTo
+        hs.window.filter.new = function()
+            return {
+                setAppFilter=function(self) return self end,
+                subscribe=function(_, _, fn) event=fn end,
+                unsubscribeAll=function() end,
+            }
+        end
+        hs.timer.doAfter = function(_, fn) deferred=fn; return {stop=function() end} end
+        hs.notify.new = function() return {send=function() end} end
+        local app={bundleID=function() return 'test' end}
+        local win={id=function() return 1 end, application=function() return app end,title=function() return title end}
+        hs.window.focusedWindow=function() return win end
+        local list={{name='Personal'},{name='Smirk'}}
+        local profilesMod = helper.loadModule('profiles')
+        local watcher=router.startWatcher({getURL=function() return url end}, {name='Test',bundleID='test'},
+            {matchURL=function() return nil end, detectCurrent=function() return list[current] end,
+             findNext=profilesMod.findNext}, list,
+            {getWindowIndex=function() return 1 end,
+             moveTab=function(_, _, _, _, target) movedTo=target.name; return url end})
+        event(win)
+        deferred()
+        watcher:stop()
+        return movedTo, router
+    end
+
+    it('moves a Google doc to the other profile when access is denied', function()
+        local url='https://docs.google.com/document/d/abc/edit'
+        local movedTo, router = runWatcher(url, 'Access Denied', 1)
+        assert.equals('Smirk', movedTo)
+        assert.is_true(router.isOnCooldown(url))
+        assert.equals('Personal', (runWatcher(url, 'You need access', 2)))
+    end)
+
+    it('does not retry a denied doc that was just moved', function()
+        assert.is_nil(runWatcher('https://docs.google.com/document/d/abc', 'Access Denied', 2, true))
+    end)
+
+    it('ignores an Access Denied title outside Google Docs and Drive', function()
+        assert.is_nil(runWatcher('https://example.com/x', 'Access Denied', 1))
+        assert.is_nil(runWatcher('https://docs.google.com/document/d/abc', 'Quarterly plan - Google Docs', 1))
+    end)
+
+    describe('isAccessDenied', function()
+        local router = helper.loadModule('router')
+        it('needs a docs or drive host and a refusal title', function()
+            assert.is_true(router.isAccessDenied('https://drive.google.com/file/d/x/view', 'Access Denied'))
+            assert.is_false(router.isAccessDenied('https://mail.google.com/mail/u/0/', 'Access Denied'))
+            assert.is_false(router.isAccessDenied('https://evildocs.google.com.example/x', 'Access Denied'))
+            assert.is_false(router.isAccessDenied(nil, 'Access Denied'))
+        end)
+    end)
+
     it('does not stamp a cooldown on a failed automatic move and cancels debounced checks', function()
         local router = helper.loadModule('router')
         local event, deferred, cancelled

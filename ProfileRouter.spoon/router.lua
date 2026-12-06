@@ -21,6 +21,22 @@ function router.clearCooldown(url)
     router._cooldowns[url] = nil
 end
 
+-- Google Docs, Sheets, Slides and Drive answer a document the signed-in
+-- account cannot open with a page titled "Access Denied" (seen in Dia's
+-- history) or, in some layouts, "You need access".
+router._deniedHosts = { ["docs.google.com"] = true, ["drive.google.com"] = true }
+router._deniedTitles = { "Access Denied", "You need access" }
+
+function router.isAccessDenied(url, title)
+    if type(url) ~= "string" or type(title) ~= "string" then return false end
+    local host = url:lower():match("^https?://([^/?#:]+)")
+    if not host or not router._deniedHosts[host] then return false end
+    for _, t in ipairs(router._deniedTitles) do
+        if title:find(t, 1, true) then return true end
+    end
+    return false
+end
+
 function router.startCleanupTimer()
     return hs.timer.doEvery(300, function()
         local now = os.time()
@@ -61,8 +77,9 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
 
             flog("Title changed — URL: " .. url)
 
-            local targetProfile = profilesMod.matchURL(url, profileList)
-            if not targetProfile then
+            local denied = router.isAccessDenied(url, win:title())
+            local targetProfile = not denied and profilesMod.matchURL(url, profileList) or nil
+            if not targetProfile and not denied then
                 flog("No routing rule")
                 return
             end
@@ -73,6 +90,14 @@ function router.startWatcher(browserMod, b, profilesMod, profileList, moverMod, 
                 if not nativeName then return end
             end
             local currentProfile = profilesMod.detectCurrent(win:title(), profileList, nativeName)
+            if denied then
+                -- Google refused this document to the signed-in account here:
+                -- try the next profile once. The cooldown stamped after the move
+                -- stops it bouncing back if that profile is refused too.
+                if not currentProfile or #profileList < 2 then return end
+                targetProfile = profilesMod.findNext(currentProfile.name, profileList)
+                flog("Google denied access in " .. currentProfile.name)
+            end
             if currentProfile and currentProfile.name == targetProfile.name then
                 flog("Already in correct profile (" .. currentProfile.name .. ")")
                 return

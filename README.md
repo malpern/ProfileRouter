@@ -96,6 +96,11 @@ are ignored: each Dia profile has its own Google sign-ins, so the same number is
 different account in each profile. Links without an email are routed by the other
 rules, if any.
 
+**Google "Access Denied":** If Google Docs, Sheets, Slides or Drive shows its
+"Access Denied" page, the document belongs to an account signed in to another
+profile, so ProfileRouter moves the tab to the next profile once. The usual
+10-minute cooldown stops it bouncing back if that profile is refused too.
+
 **Ctrl+S:** Cycles through profiles in order. With 2 profiles it toggles. With 3+ it advances to the next and wraps around.
 
 **Auto-routing:** Watches for page loads (via window title changes), checks the URL against all route files, and moves the tab if it's in the wrong profile.

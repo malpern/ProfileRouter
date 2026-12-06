@@ -2,7 +2,7 @@ local helper = require("tests.test_helper")
 
 describe("ProfileRouter init", function()
     local obj
-    local logFile
+    local logFile, learnFile
 
     before_each(function()
         hs.application.find = function() return nil end
@@ -16,11 +16,15 @@ describe("ProfileRouter init", function()
         -- Never write to the real ~/.hammerspoon log from a test.
         logFile = os.tmpname()
         obj.logFile = logFile
+        learnFile = os.tmpname()
+        obj.learnFile = learnFile
     end)
 
     after_each(function()
         os.remove(logFile)
         os.remove(logFile .. ".1")
+        os.remove(learnFile)
+        os.remove(learnFile .. ".tmp")
     end)
 
     describe("init", function()
@@ -236,6 +240,67 @@ describe("ProfileRouter init", function()
             assert.has_no.errors(function()
                 obj:cycleTab()
             end)
+        end)
+    end)
+
+    describe("learning from manual moves", function()
+        local routesDir, notes, callbacks
+
+        before_each(function()
+            routesDir = helper.tmpDir()
+            helper.writeFile(routesDir, "smirk.txt", "smirkhealth.com\n")
+            helper.writeFile(routesDir, "personal.txt", "youtube.com\n")
+            obj.routesDir = routesDir
+            obj.debug = false
+            obj:start()
+            notes, callbacks = {}, {}
+            hs.notify.new = function(fn, opts)
+                notes[#notes + 1] = opts
+                callbacks[#callbacks + 1] = fn
+                return { send = function() end }
+            end
+        end)
+
+        after_each(function()
+            obj:stop()
+            helper.rmDir(routesDir)
+        end)
+
+        local function smirk()
+            for _, p in ipairs(obj._profiles) do
+                if p.name == "Smirk" then return p end
+            end
+        end
+
+        it("offers a rule on the second move and adds it when accepted", function()
+            assert.is_false(obj:_suggestRule("https://app.asana.com/0/1", smirk()))
+            assert.is_true(obj:_suggestRule("https://app.asana.com/0/2", smirk()))
+            assert.equals("Always", notes[1].actionButtonTitle)
+            assert.truthy(notes[1].informativeText:find("app.asana.com", 1, true))
+            callbacks[1]({ activationType = function() return hs.notify.activationTypes.actionButtonClicked end })
+            local rules = helper.loadModule("profiles").loadRules(routesDir, "smirk.txt")
+            assert.same({ "smirkhealth.com", "app.asana.com" }, rules.domains)
+        end)
+
+        it("adds nothing when the suggestion is dismissed", function()
+            obj:_suggestRule("https://app.asana.com/0/1", smirk())
+            obj:_suggestRule("https://app.asana.com/0/2", smirk())
+            callbacks[1]({ activationType = function() return 0 end })
+            local rules = helper.loadModule("profiles").loadRules(routesDir, "smirk.txt")
+            assert.same({ "smirkhealth.com" }, rules.domains)
+        end)
+
+        it("does not offer a site an existing rule routes", function()
+            obj:_suggestRule("https://youtube.com/watch", smirk())
+            assert.is_false(obj:_suggestRule("https://youtube.com/watch", smirk()))
+        end)
+
+        it("is off when learnFile is nil", function()
+            obj:stop()
+            obj.learnFile = nil
+            obj:start()
+            obj:_suggestRule("https://app.asana.com/0/1", smirk())
+            assert.is_false(obj:_suggestRule("https://app.asana.com/0/2", smirk()))
         end)
     end)
 

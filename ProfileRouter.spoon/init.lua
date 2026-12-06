@@ -20,6 +20,7 @@ local moverMod = dofile(spoonPath .. "mover.lua")
 local routerMod = dofile(spoonPath .. "router.lua")
 local youtubeMod = dofile(spoonPath .. "youtube.lua")
 local urlhandlerMod = dofile(spoonPath .. "urlhandler.lua")
+local learnerMod = dofile(spoonPath .. "learner.lua")
 
 --- ProfileRouter.browser
 --- Variable
@@ -63,6 +64,18 @@ obj.logFile = os.getenv("HOME") .. "/.hammerspoon/profile-router.log"
 --- When the log grows past this size it is renamed to `<logFile>.1`, replacing
 --- any older copy, and a new log is started. Default: 1048576 (1 MB).
 obj.logMaxBytes = 1024 * 1024
+
+--- ProfileRouter.learnFile
+--- Variable
+--- Where manual moves are counted, to suggest rules. Holds site names only.
+--- Default: `~/.hammerspoon/profile-router-learned.tsv`. Set to nil to turn learning off.
+obj.learnFile = os.getenv("HOME") .. "/.hammerspoon/profile-router-learned.tsv"
+
+--- ProfileRouter.learnThreshold
+--- Variable
+--- After this many Ctrl+S moves of one site to the same profile within 30 days,
+--- offer to add a rule for it. Default: 2.
+obj.learnThreshold = 2
 
 obj._browser = nil
 obj._profiles = nil
@@ -166,6 +179,9 @@ function obj:start()
     flog("Profiles: " .. table.concat(profileNames, ", "))
 
     routerMod._cooldownSeconds = self.cooldownSeconds
+    self._learner = self.learnFile and learnerMod.new({
+        file = self.learnFile, threshold = self.learnThreshold,
+    }) or nil
 
     self._watchers.titleFilter = routerMod.startWatcher(
         browserMod, self._browser, profilesMod, self._profiles, moverMod,
@@ -319,6 +335,10 @@ function obj:cycleTab()
 
     if url then
         routerMod.markRouted(url)
+        if self:_suggestRule(url, targetProfile) then
+            flog("=== Cycle done ===")
+            return
+        end
 
         local n = hs.notify.new(function(notification)
             if notification:activationType() == hs.notify.activationTypes.actionButtonClicked then
@@ -341,6 +361,49 @@ function obj:cycleTab()
     end
 
     flog("=== Cycle done ===")
+end
+
+-- Count a manual move and, once a site has been moved to the same profile
+-- often enough, offer to add a rule for it. Returns true if it offered.
+function obj:_suggestRule(url, targetProfile)
+    if not self._learner then return false end
+    local profiles = self._profiles
+    local host = self._learner:record(url, targetProfile.name, function(u)
+        return profilesMod.matchURL(u, profiles) ~= nil
+    end)
+    if not host then return false end
+    flog("Suggesting rule: " .. host .. " -> " .. targetProfile.name)
+    local n = hs.notify.new(function(notification)
+        if notification:activationType() == hs.notify.activationTypes.actionButtonClicked then
+            self:_addLearnedRule(host, targetProfile)
+        end
+    end, {
+        title = (targetProfile.icon or "") .. "  Moved to " .. targetProfile.name,
+        informativeText = "Always open " .. host .. " in " .. targetProfile.name .. "?",
+        actionButtonTitle = "Always",
+        hasActionButton = true,
+        withdrawAfter = 20,
+    })
+    n:send()
+    return true
+end
+
+function obj:_addLearnedRule(host, targetProfile)
+    local dir = self.routesDir:gsub("/*$", "")
+    local ok = learnerMod.appendRule(dir .. "/" .. targetProfile.routeFile, host)
+    if ok then
+        self._learner:forget(host)
+        flog("Learned rule: " .. host .. " -> " .. targetProfile.name)
+    else
+        flog("WARN: could not add rule " .. host .. " to " .. targetProfile.routeFile)
+    end
+    hs.notify.new(nil, {
+        title = ok and ("Rule added: " .. host) or "Could not add rule",
+        informativeText = ok and ("Opens in " .. targetProfile.name .. " from now on")
+            or ("Add " .. host .. " to " .. targetProfile.routeFile .. " by hand"),
+        withdrawAfter = 3,
+    }):send()
+    return ok
 end
 
 --- ProfileRouter:cycleProfile()

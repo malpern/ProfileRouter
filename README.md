@@ -103,6 +103,14 @@ profile, so ProfileRouter moves the tab to the next profile once. The usual
 
 **Ctrl+S:** Cycles through profiles in order. With 2 profiles it toggles. With 3+ it advances to the next and wraps around.
 
+**Learning from Ctrl+S:** When you move the same site to the same profile twice
+within 30 days, the notification asks "Always open example.com in Smirk?". Click
+**Always** and the site is added to that profile's route file, under
+`# Learned from Ctrl+S moves`. A site an existing rule already routes is never
+offered, and a site you ignore twice is not offered again. Counts are kept in
+`~/.hammerspoon/profile-router-learned.tsv` (site names only); set
+`learnThreshold` to change the count, or `learnFile = nil` to turn this off.
+
 **Auto-routing:** Watches for page loads (via window title changes), checks the URL against all route files, and moves the tab if it's in the wrong profile.
 
 **Cooldowns:** When you manually move a tab with Ctrl+S, the URL goes on a 10-minute cooldown so the auto-router won't move it back. The notification includes an "Undo Cooldown" button.

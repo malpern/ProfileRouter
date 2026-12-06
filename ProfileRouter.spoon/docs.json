@@ -155,6 +155,26 @@
         "parameters" : [
 
         ]
+      },
+      {
+        "doc" : "When the routes folder is in a git repository, commit and push the route file after a learned rule is added (only that file). Default: true.",
+        "stripped_doc" : [
+          "When the routes folder is in a git repository, commit and push the route file after a learned rule is added (only that file). Default: true."
+        ],
+        "desc" : "When the routes folder is in a git repository, commit and push the route file after a learned rule is added (only that file).",
+        "def" : "ProfileRouter.commitLearnedRules",
+        "notes" : [
+
+        ],
+        "signature" : "ProfileRouter.commitLearnedRules",
+        "type" : "Variable",
+        "returns" : [
+
+        ],
+        "name" : "commitLearnedRules",
+        "parameters" : [
+
+        ]
       }
     ],
     "stripped_doc" : [

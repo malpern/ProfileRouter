@@ -110,6 +110,10 @@ within 30 days, the notification asks "Always open example.com in Smirk?". Click
 offered, and a site you ignore twice is not offered again. Counts are kept in
 `~/.hammerspoon/profile-router-learned.tsv` (site names only); set
 `learnThreshold` to change the count, or `learnFile = nil` to turn this off.
+If the routes folder is in a git repository (for example a dotfiles repo it is
+symlinked to), the route file is then committed and pushed on its own, so your other
+Macs get the rule; other changes in that repository are left alone. A notification
+says so if the push fails. Set `commitLearnedRules = false` to skip this.
 
 **Auto-routing:** Watches for page loads (via window title changes), checks the URL against all route files, and moves the tab if it's in the wrong profile.
 

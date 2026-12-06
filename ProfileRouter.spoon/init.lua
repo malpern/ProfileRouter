@@ -77,6 +77,12 @@ obj.learnFile = os.getenv("HOME") .. "/.hammerspoon/profile-router-learned.tsv"
 --- offer to add a rule for it. Default: 2.
 obj.learnThreshold = 2
 
+--- ProfileRouter.commitLearnedRules
+--- Variable
+--- When the routes folder is in a git repository, commit and push the route file
+--- after a learned rule is added (only that file). Default: true.
+obj.commitLearnedRules = true
+
 obj._browser = nil
 obj._profiles = nil
 obj._watchers = {}
@@ -394,6 +400,10 @@ function obj:_addLearnedRule(host, targetProfile)
     if ok then
         self._learner:forget(host)
         flog("Learned rule: " .. host .. " -> " .. targetProfile.name)
+        if self.commitLearnedRules then
+            self:_commitRouteFile(dir .. "/" .. targetProfile.routeFile,
+                "ProfileRouter: open " .. host .. " in " .. targetProfile.name)
+        end
     else
         flog("WARN: could not add rule " .. host .. " to " .. targetProfile.routeFile)
     end
@@ -404,6 +414,36 @@ function obj:_addLearnedRule(host, targetProfile)
         withdrawAfter = 3,
     }):send()
     return ok
+end
+
+-- Exit codes of commit-rule.sh, and what to tell the user about each.
+local COMMIT_PROBLEMS = {
+    [1] = "The rule works here, but it could not be committed.",
+    [2] = "The rule works here, but its route file could not be found to commit.",
+    [4] = "The rule was committed but not pushed, so your other Macs do not have it yet. Push the routes repository by hand.",
+}
+
+function obj:_commitRouteFile(path, message)
+    local task = hs.task.new("/bin/sh", function(code, stdout, stderr)
+        if code == 0 then
+            flog("Committed and pushed " .. path)
+        elseif code == 3 then
+            flog("Routes are not in a git repository; nothing to commit")
+        else
+            flog("WARN: commit-rule.sh exited " .. tostring(code) .. ": "
+                .. ((stderr or "") .. (stdout or "")):gsub("%s+", " "))
+            hs.notify.new(nil, {
+                title = "Learned rule not synced",
+                informativeText = COMMIT_PROBLEMS[code] or COMMIT_PROBLEMS[1],
+                withdrawAfter = 10,
+            }):send()
+        end
+        self._commitTask = nil
+        return true
+    end, { spoonPath .. "commit-rule.sh", path, message })
+    self._commitTask = task
+    task:start()
+    return task
 end
 
 --- ProfileRouter:cycleProfile()

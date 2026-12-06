@@ -55,6 +55,17 @@ hs.osascript = {
 
 hs.urlevent = {}
 
+-- Records tasks instead of running them; tests call _finish to complete one.
+hs.task = {
+    started = {},
+    new = function(path, callback, args)
+        local t = { path = path, args = args }
+        function t:start() table.insert(hs.task.started, t); return t end
+        function t._finish(code, out, err) return callback(code, out or "", err or "") end
+        return t
+    end,
+}
+
 hs.pathwatcher = {
     new = function(_, fn)
         return { start = function(self) return self end, stop = function() end, _fn = fn }

@@ -254,6 +254,7 @@ describe("ProfileRouter init", function()
             obj.debug = false
             obj:start()
             notes, callbacks = {}, {}
+            hs.task.started = {}
             hs.notify.new = function(fn, opts)
                 notes[#notes + 1] = opts
                 callbacks[#callbacks + 1] = fn
@@ -280,6 +281,45 @@ describe("ProfileRouter init", function()
             callbacks[1]({ activationType = function() return hs.notify.activationTypes.actionButtonClicked end })
             local rules = helper.loadModule("profiles").loadRules(routesDir, "smirk.txt")
             assert.same({ "smirkhealth.com", "app.asana.com" }, rules.domains)
+        end)
+
+        it("commits and pushes the route file after adding a rule", function()
+            obj:_suggestRule("https://app.asana.com/0/1", smirk())
+            obj:_suggestRule("https://app.asana.com/0/2", smirk())
+            callbacks[1]({ activationType = function() return hs.notify.activationTypes.actionButtonClicked end })
+            local task = hs.task.started[#hs.task.started]
+            assert.equals("/bin/sh", task.path)
+            assert.truthy(task.args[1]:find("commit%-rule%.sh$"))
+            assert.truthy(task.args[2]:find("/smirk.txt$"))
+            assert.equals("ProfileRouter: open app.asana.com in Smirk", task.args[3])
+            local before = #notes
+            task._finish(0)
+            assert.equals(before, #notes)
+        end)
+
+        it("warns when the learned rule could not be pushed", function()
+            obj:_suggestRule("https://app.asana.com/0/1", smirk())
+            obj:_suggestRule("https://app.asana.com/0/2", smirk())
+            callbacks[1]({ activationType = function() return hs.notify.activationTypes.actionButtonClicked end })
+            hs.task.started[#hs.task.started]._finish(4, "", "rejected")
+            assert.equals("Learned rule not synced", notes[#notes].title)
+            assert.truthy(notes[#notes].informativeText:find("not pushed", 1, true))
+        end)
+
+        it("stays quiet when the routes are not in a git repository", function()
+            obj:_commitRouteFile(routesDir .. "smirk.txt", "msg")
+            local before = #notes
+            hs.task.started[#hs.task.started]._finish(3)
+            assert.equals(before, #notes)
+        end)
+
+        it("does not commit when commitLearnedRules is off", function()
+            obj.commitLearnedRules = false
+            local before = #hs.task.started
+            obj:_suggestRule("https://app.asana.com/0/1", smirk())
+            obj:_suggestRule("https://app.asana.com/0/2", smirk())
+            callbacks[1]({ activationType = function() return hs.notify.activationTypes.actionButtonClicked end })
+            assert.equals(before, #hs.task.started)
         end)
 
         it("adds nothing when the suggestion is dismissed", function()

@@ -165,6 +165,12 @@ source. Pending routing and browser-launch checks are cancelled on stop. Repeate
 External links wait asynchronously for a browser window, and report a failure
 rather than opening in the wrong profile.
 
-Run the test suite with `busted` (Lua 5.1/LuaJIT, including LuaFileSystem).
+The activity log (`ProfileRouter.logFile`, default
+`~/.hammerspoon/profile-router.log`) records web addresses as scheme and host
+only, dates every line, and moves itself to `<logFile>.1` once it reaches
+`ProfileRouter.logMaxBytes` (1 MB). Set `ProfileRouter.debug = false` to turn it off.
+
+Run the test suite with `busted --shuffle` (Lua 5.1/LuaJIT, including
+LuaFileSystem). Tests write their log to a temporary file, never to your own.
 The standalone Dia move regression can also run with
 `luajit tests/dia_routing_regression.lua`.

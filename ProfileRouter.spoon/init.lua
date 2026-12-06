@@ -49,8 +49,20 @@ obj.cooldownSeconds = 600
 
 --- ProfileRouter.debug
 --- Variable
---- When true, log activity to `~/.hammerspoon/profile-router.log`. Default: true.
+--- When true, log activity to `ProfileRouter.logFile`. Default: true.
 obj.debug = true
+
+--- ProfileRouter.logFile
+--- Variable
+--- Path of the activity log. Default: `~/.hammerspoon/profile-router.log`.
+--- Web addresses are logged as scheme and host only, never path or query.
+obj.logFile = os.getenv("HOME") .. "/.hammerspoon/profile-router.log"
+
+--- ProfileRouter.logMaxBytes
+--- Variable
+--- When the log grows past this size it is renamed to `<logFile>.1`, replacing
+--- any older copy, and a new log is started. Default: 1048576 (1 MB).
+obj.logMaxBytes = 1024 * 1024
 
 obj._browser = nil
 obj._profiles = nil
@@ -58,15 +70,32 @@ obj._watchers = {}
 obj._timers = {}
 obj._hotkeys = {}
 
-local LOGFILE = os.getenv("HOME") .. "/.hammerspoon/profile-router.log"
+-- Reduce every web address in a log message to scheme://host, dropping any
+-- user name, password, path, query and fragment. Sign-in pages carry tokens
+-- in the query string, and paths can identify private documents.
+function obj._redact(msg)
+    return (msg:gsub("(%a[%w%+%.%-]*)://([^%s]*)", function(scheme, rest)
+        local authority = rest:match("^[^/?#]*") or ""
+        local host = authority:match("@([^@]*)$") or authority
+        return scheme .. "://" .. host
+    end))
+end
 
 local function flog(msg)
     if not obj.debug then return end
-    local f = io.open(LOGFILE, "a")
-    if f then
-        f:write(os.date("%H:%M:%S") .. " " .. msg .. "\n")
+    local path = obj.logFile
+    local f = io.open(path, "a")
+    if not f then return end
+    local size = f:seek("end") or 0
+    if obj.logMaxBytes and size >= obj.logMaxBytes then
         f:close()
+        os.remove(path .. ".1")
+        os.rename(path, path .. ".1")
+        f = io.open(path, "a")
+        if not f then return end
     end
+    f:write(os.date("%Y-%m-%d %H:%M:%S") .. " " .. obj._redact(msg) .. "\n")
+    f:close()
 end
 
 --- ProfileRouter:init()

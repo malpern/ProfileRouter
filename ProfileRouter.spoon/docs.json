@@ -97,11 +97,11 @@
         ]
       },
       {
-        "doc" : "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true.",
+        "doc" : "When true, log activity to `ProfileRouter.logFile`. Default: true.",
         "stripped_doc" : [
-          "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true."
+          "When true, log activity to `ProfileRouter.logFile`. Default: true."
         ],
-        "desc" : "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true.",
+        "desc" : "When true, log activity to `ProfileRouter.logFile`. Default: true.",
         "def" : "ProfileRouter.debug",
         "notes" : [
 
@@ -171,11 +171,11 @@
         ]
       },
       {
-        "doc" : "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true.",
+        "doc" : "When true, log activity to `ProfileRouter.logFile`. Default: true.",
         "stripped_doc" : [
-          "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true."
+          "When true, log activity to `ProfileRouter.logFile`. Default: true."
         ],
-        "desc" : "When true, log activity to `~\/.hammerspoon\/profile-router.log`. Default: true.",
+        "desc" : "When true, log activity to `ProfileRouter.logFile`. Default: true.",
         "def" : "ProfileRouter.debug",
         "notes" : [
 
